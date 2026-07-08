@@ -1,7 +1,19 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npx --yes create-next-app@latest . --typescript --tailwind --eslint --app --no-src-dir --import-alias \"@/*\" --use-npm --turbopack)"
+      "Bash(npx --yes create-next-app@latest . --typescript --tailwind --eslint --app --no-src-dir --import-alias \"@/*\" --use-npm --turbopack)",
+      "Bash(npm install *)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:3000)",
+      "Read(//private/tmp/**)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:3001)",
+      "Bash(curl -s http://localhost:3001)",
+      "Bash(pkill -f \"next dev\")",
+      "Bash(npm ls *)",
+      "Bash(npx tsc *)",
+      "Bash(npm run *)",
+      "Bash(perl -0pi -e 's/\\\\\\(table\\\\\\) => \\\\{\\\\n\\(\\\\s+\\)const p = ownerPolicies/\\(\\) => {\\\\n$1const p = ownerPolicies/g' lib/db/schema.ts)",
+      "Bash(node *)",
+      "Bash(curl -s -o /tmp/nul -w \"%{http_code}\\\\n\" -X POST http://localhost:3000/transacciones)"
     ]
   }
 }

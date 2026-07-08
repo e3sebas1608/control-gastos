@@ -1,65 +1,197 @@
-import Image from "next/image";
+import Link from "next/link";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Building2,
+  CalendarClock,
+  CreditCard,
+  User,
+  Wallet,
+} from "lucide-react";
+import { listDebts } from "@/lib/actions/debts";
+import { listTransactions } from "@/lib/actions/transactions";
+import {
+  daysUntil,
+  effectiveInstallmentStatus,
+  formatCurrency,
+  formatDate,
+} from "@/lib/format";
+import { StatusBadge } from "@/components/status-badge";
 
-export default function Home() {
+const entityIcons = {
+  tarjeta: CreditCard,
+  persona: User,
+  entidad_financiera: Building2,
+} as const;
+
+export default async function DashboardPage() {
+  const [transactions, payableDebts, receivableDebts] = await Promise.all([
+    listTransactions(),
+    listDebts("payable"),
+    listDebts("receivable"),
+  ]);
+
+  const now = new Date();
+  const monthTransactions = transactions.filter((t) => {
+    const d = new Date(t.date);
+    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+  });
+  const income = monthTransactions
+    .filter((t) => t.type === "income")
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const expense = monthTransactions
+    .filter((t) => t.type === "expense")
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+  const balance = income - expense;
+
+  const allDebts = [...payableDebts, ...receivableDebts];
+  const upcoming = allDebts
+    .flatMap((debt) =>
+      debt.installments
+        .filter((i) => i.status === "pending")
+        .map((installment) => ({ debt, installment }))
+    )
+    .sort(
+      (a, b) =>
+        new Date(a.installment.dueDate).getTime() -
+        new Date(b.installment.dueDate).getTime()
+    )
+    .slice(0, 5);
+
+  const activePayable = payableDebts.filter((d) => d.status === "active");
+  const activeReceivable = receivableDebts.filter((d) => d.status === "active");
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-5 shadow-sm">
+          <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-accent/10 blur-2xl" />
+          <p className="text-sm text-muted">Balance del mes</p>
+          <p
+            className={`mt-1 text-3xl font-bold tabular-nums ${
+              balance >= 0 ? "text-foreground" : "text-danger"
+            }`}
+          >
+            {formatCurrency(balance)}
+          </p>
+          <div className="mt-3 flex gap-4 text-sm">
+            <span className="flex items-center gap-1 text-positive">
+              <ArrowUpRight className="h-4 w-4" /> {formatCurrency(income)}
+            </span>
+            <span className="flex items-center gap-1 text-danger">
+              <ArrowDownRight className="h-4 w-4" /> {formatCurrency(expense)}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <Link
+            href="/deudas?tab=payable"
+            className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-border-strong hover:shadow-lg"
+          >
+            <p className="text-sm text-muted">Por pagar</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+              {activePayable.length}
+            </p>
+          </Link>
+          <Link
+            href="/deudas?tab=receivable"
+            className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-border-strong hover:shadow-lg"
+          >
+            <p className="text-sm text-muted">Por cobrar</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+              {activeReceivable.length}
+            </p>
+          </Link>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+            <CalendarClock className="h-4 w-4 text-accent-strong" />
+            Próximos vencimientos
+          </h2>
+          <Link
+            href="/deudas"
+            className="text-sm text-muted hover:text-foreground"
+          >
+            Ver todas
+          </Link>
+        </div>
+
+        {upcoming.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted">
+            No tienes cuotas pendientes.
+          </p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {upcoming.map(({ debt, installment }) => {
+              const status = effectiveInstallmentStatus(
+                installment.status,
+                installment.dueDate
+              );
+              const days = daysUntil(installment.dueDate);
+              const Icon = entityIcons[debt.entity.kind];
+              return (
+                <li
+                  key={installment.id}
+                  className="flex items-center justify-between gap-3 py-3"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                      style={{
+                        backgroundColor: `${debt.entity.color ?? "#7c6cf6"}22`,
+                        color: debt.entity.color ?? "#7c6cf6",
+                      }}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {debt.title}{" "}
+                        <span className="text-muted">
+                          · cuota #{installment.sequenceNumber}
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted">
+                        {formatDate(installment.dueDate)} ·{" "}
+                        {days === 0
+                          ? "vence hoy"
+                          : days > 0
+                            ? `vence en ${days} día${days === 1 ? "" : "s"}`
+                            : `venció hace ${Math.abs(days)} día${Math.abs(days) === 1 ? "" : "s"}`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="text-sm font-medium tabular-nums">
+                      {formatCurrency(installment.amountDue)}
+                    </span>
+                    <StatusBadge status={status} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <Link
+        href="/tarjetas"
+        className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-border-strong hover:shadow-lg"
+      >
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent-strong">
+          <Wallet className="h-5 w-5" />
+        </span>
+        <div>
+          <p className="text-sm font-medium text-foreground">Tarjetas</p>
+          <p className="text-xs text-muted">
+            Gestiona tus tarjetas y sus consumos
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </Link>
     </div>
   );
 }
